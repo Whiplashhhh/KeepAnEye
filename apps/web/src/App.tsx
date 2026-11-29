@@ -6,7 +6,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { HostStrip } from './components/HostStrip';
 import { BottomNav, RailNav, SideNav } from './components/Nav';
 import { NewSessionSheet } from './components/NewSession';
-import { SessionList, Summary } from './components/SessionList';
+import { RailSessions, SessionList, Summary } from './components/SessionList';
 import { ShortcutsDialog } from './components/Shortcuts';
 import { ViewportProbe } from './components/ViewportProbe';
 import { Button, IconButton, Kbd, Skeleton } from './components/ui';
@@ -160,7 +160,9 @@ function Shell({ onLoggedOut }: { onLoggedOut: () => void }) {
               <Command className="size-[18px]" aria-hidden />
             </IconButton>
           </div>
-          <div className="flex-1" />
+          <div className="mt-3 min-h-0 w-full flex-1 overflow-y-auto border-t border-line py-3">
+            <RailSessions selected={selected} />
+          </div>
           <div className="w-full shrink-0 border-t border-line py-2">
             <RailNav badge={waiting} />
             <div className="mt-1 flex justify-center">

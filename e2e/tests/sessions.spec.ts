@@ -287,3 +287,28 @@ test('desktop sidebar folds into a rail and remembers it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Rabattre le panneau (B)' })).toBeVisible();
   expect((await sidebar.boundingBox())!.width).toBe(400);
 });
+
+test('collapsed rail lists sessions as initials and opens them', async ({ page }) => {
+  for (const n of ['rail-one', 'rail-two']) {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Nouvelle session (N)' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nouvelle session' });
+    await dialog.getByText('Terminal', { exact: true }).click();
+    await dialog.getByLabel('Nom').fill(n);
+    await dialog.getByRole('button', { name: 'Créer la session' }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${n}$`));
+  }
+
+  await page.getByRole('button', { name: 'Rabattre le panneau (B)' }).click();
+  const one = page.getByTestId('rail-session-rail-one');
+  const two = page.getByTestId('rail-session-rail-two');
+  await expect(one).toHaveText('RO');
+  await expect(two).toHaveAttribute('aria-current', 'page');
+
+  await one.click();
+  await expect(page).toHaveURL(/\/s\/rail-one$/);
+  await expect(one).toHaveAttribute('aria-current', 'page');
+
+  // Leave the panel unfolded for the next tests.
+  await page.getByRole('button', { name: 'Déplier le panneau (B)' }).click();
+});
