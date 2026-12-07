@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { markHooked, PaneMonitor, readPane } from '../src/claude/pane.js';
+import { claudeWindow, markHooked, PaneMonitor, readPane } from '../src/claude/pane.js';
 import { ClaudeTracker } from '../src/claude/tracker.js';
 import { FakeTmuxClient } from '../src/tmux/fake.js';
 import { memDb } from './helpers.js';
@@ -122,5 +122,58 @@ describe('PaneMonitor', () => {
     screen('✻ Thinking… (3s · esc to interrupt)');
     await mon.poll();
     expect(status()).toBe('idle');
+  });
+
+  describe('Claude Code launched by hand in a terminal', () => {
+    const term = (command: string) => {
+      const s = tmux.sessions.get('shell')!;
+      s.windows = [{ ...s.windows[0]!, command }];
+    };
+    const termStatus = () => tracker.get('shell')?.status ?? null;
+
+    beforeEach(async () => {
+      await tmux.newSession('shell', { cwd: '/', command: ['bash'], userOptions: { '@kae_kind': 'terminal' } });
+    });
+
+    it('reads the status while Claude Code runs, and forgets it once it is quit', async () => {
+      tmux.sessions.get('shell')!.lines = ['✻ Thinking… (3s · esc to interrupt)'];
+      await mon.poll();
+      expect(termStatus()).toBeNull(); // plain shell: not read
+
+      term('claude');
+      await mon.poll();
+      expect(termStatus()).toBe('working');
+      tmux.sessions.get('shell')!.lines = ['Do you want to proceed?', '❯ 1. Yes', 'Esc to cancel'];
+      await mon.poll();
+      expect(termStatus()).toBe('waiting');
+
+      term('bash');
+      await mon.poll();
+      expect(termStatus()).toBeNull();
+    });
+
+    it('keeps the state reported by hooks after Claude Code is quit', async () => {
+      term('claude');
+      markHooked(db, 'shell');
+      tracker.apply({ session: 'shell', hook: 'SessionEnd', ts: 1, claudeSessionId: null, transcriptPath: null, cwd: null, prompt: null, toolName: null, toolSummary: null, message: null, notificationType: null, reason: null });
+      term('bash');
+      await mon.poll();
+      expect(termStatus()).toBe('idle');
+    });
+  });
+});
+
+describe('claudeWindow', () => {
+  const session = (windows: { index: number; active: boolean; command: string }[]) => ({
+    name: 's', createdAt: 0, activityAt: 0, attached: 0, kind: 'terminal', project: null, template: null, sshHost: null, deadStatus: null,
+    windows: windows.map((w) => ({ ...w, name: w.command, path: '/' })),
+  });
+
+  it('finds Claude Code by process name, native installs included, preferring the active window', () => {
+    expect(claudeWindow(session([{ index: 0, active: true, command: 'bash' }]))).toBeNull();
+    expect(claudeWindow(session([{ index: 0, active: true, command: 'bash' }, { index: 1, active: false, command: '2.1.30' }]))?.index).toBe(1);
+    expect(
+      claudeWindow(session([{ index: 0, active: false, command: 'claude' }, { index: 2, active: true, command: 'claude' }]))?.index,
+    ).toBe(2);
   });
 });

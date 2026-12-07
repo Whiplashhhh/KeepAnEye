@@ -257,7 +257,7 @@ Si `entire enable` échoue après le clonage, le dossier est quand même là : l
 | `StopFailure`, ou processus arrêté avec un code d'erreur | Erreur |
 | `SessionStart`, `SessionEnd` | Inactif |
 
-Sans hooks, l'écran de Claude est lu : sablier → Travaille, boîte de choix → T'attend, invite au repos → Terminé. Tant que des sous-agents ou des scripts tournent encore en arrière-plan (« ↓ to manage » en bas de l'écran), la session reste à Travaille.
+Sans hooks, l'écran de Claude est lu : sablier → Travaille, boîte de choix → T'attend, invite au repos → Terminé. Tant que des sous-agents ou des scripts tournent encore en arrière-plan (« ↓ to manage » en bas de l'écran), la session reste à Travaille. Un `claude` lancé à la main dans une session terminal est lu de la même façon : la session garde son type terminal mais affiche le statut tant que Claude Code y tourne (détecté par le nom du processus, dans n'importe quelle fenêtre ; pas à travers SSH).
 
 ## Modèles de session
 

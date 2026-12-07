@@ -1,7 +1,8 @@
 import type { ClaudeStatus } from '@kae/shared';
 import type { DB } from '../db.js';
 import { kvGet, kvSet } from '../db.js';
-import type { TmuxClient } from '../tmux/client.js';
+import type { WindowInfo } from '@kae/shared';
+import type { TmuxClient, TmuxSession } from '../tmux/client.js';
 import type { ClaudeEvent } from './events.js';
 import type { ClaudeTracker } from './tracker.js';
 
@@ -60,6 +61,23 @@ export function readPane(lines: string[]): PaneReading {
   return { busy: false, background, waiting: q ?? 'Claude attend ta réponse' };
 }
 
+/**
+ * Name tmux reports for a running Claude Code: "claude", or a bare version number when the native installer's
+ * binary runs straight from ~/.local/share/claude/versions/<version>.
+ */
+export function isClaudeProcess(command: string): boolean {
+  return command === 'claude' || /^\d+\.\d+\.\d+$/.test(command);
+}
+
+/**
+ * The window of a plain terminal session where Claude Code was launched by hand (the active one first), else null.
+ * Claude sessions are not concerned: their pane is Claude Code itself.
+ */
+export function claudeWindow(s: TmuxSession): WindowInfo | null {
+  const found = s.windows.filter((w) => isClaudeProcess(w.command));
+  return found.find((w) => w.active) ?? found[0] ?? null;
+}
+
 export const hookedKey = (session: string) => `hooked:${session}`;
 
 export function markHooked(db: DB, session: string): void {
@@ -103,12 +121,25 @@ export class PaneMonitor {
       const sessions = await this.tmux.listSessions();
       const live = new Set<string>();
       for (const s of sessions) {
-        if (s.kind !== 'claude' || s.deadStatus !== null) continue;
+        if (s.deadStatus !== null) continue;
+        // Terminals are read too while Claude Code runs in one of their windows (launched by hand).
+        const hooked = !!kvGet(this.db, hookedKey(s.name));
+        let window: number | undefined;
+        if (s.kind !== 'claude') {
+          const w = claudeWindow(s);
+          if (!w) {
+            // Claude Code was quit: drop the status read from the pane so the next launch starts fresh.
+            // (With hooks, SessionEnd already brought it back to idle.)
+            if (!hooked && this.tracker.get(s.name)) this.tracker.reset(s.name);
+            continue;
+          }
+          window = w.index;
+        }
         live.add(s.name);
-        if (kvGet(this.db, hookedKey(s.name))) continue;
+        if (hooked) continue;
         let lines: string[];
         try {
-          lines = await this.tmux.capturePane(s.name, 60);
+          lines = await this.tmux.capturePane(s.name, 60, window);
         } catch {
           continue;
         }

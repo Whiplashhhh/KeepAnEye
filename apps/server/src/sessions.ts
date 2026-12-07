@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { ClaudeInfo, CreateSessionInput, SessionInfo, SessionKind, Timeline } from '@kae/shared';
 import { parseRepoRef, SESSION_NAME_RE, sortSessions } from '@kae/shared';
+import { claudeWindow } from './claude/pane.js';
 import type { ClaudeTracker } from './claude/tracker.js';
 import { findLatestTranscript, readTimeline, resolveTranscriptPath } from './claude/transcript.js';
 import { absolutePath, assertDirectory } from './fs.js';
@@ -49,13 +50,15 @@ export class SessionService {
 
   private async toInfo(s: TmuxSession, states: ReturnType<ClaudeTracker['all']>): Promise<SessionInfo> {
     const state = states.get(s.name) ?? null;
-    const isClaudeCommand = s.windows.some((w) => w.command === 'claude');
+    const runsClaude = claudeWindow(s) !== null;
     const kind: SessionKind =
-      s.kind === 'claude' || s.kind === 'terminal' ? s.kind : state || isClaudeCommand ? 'claude' : 'terminal';
+      s.kind === 'claude' || s.kind === 'terminal' ? s.kind : state || runsClaude ? 'claude' : 'terminal';
     const project = projectOf(s, state);
+    // A terminal gets a Claude status too while Claude Code runs in it (launched by hand).
+    const withClaude = kind === 'claude' || runsClaude;
 
     let claude: ClaudeInfo | null = null;
-    if (kind === 'claude') {
+    if (withClaude) {
       const crashed = s.deadStatus !== null && s.deadStatus !== 0;
       claude = {
         status: crashed ? 'error' : (state?.status ?? 'idle'),
@@ -76,7 +79,7 @@ export class SessionService {
       sshHost: s.sshHost,
       createdAt: s.createdAt,
       // For Claude sessions the last hook event is the meaningful activity (the TUI redraws constantly).
-      activityAt: kind === 'claude' && state ? state.updatedAt : s.activityAt,
+      activityAt: withClaude && state ? state.updatedAt : s.activityAt,
       attached: s.attached,
       windows: s.windows,
       preview: await this.preview(s.name),

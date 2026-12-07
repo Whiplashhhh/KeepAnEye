@@ -36,7 +36,8 @@ export interface AttachCommand {
 export interface TmuxClient {
   listSessions(): Promise<TmuxSession[]>;
   hasSession(name: string): Promise<boolean>;
-  capturePane(name: string, lines: number): Promise<string[]>;
+  /** Last lines of the session's active pane, or of the given window's active pane. */
+  capturePane(name: string, lines: number, window?: number): Promise<string[]>;
   newSession(name: string, opts: NewSessionOptions): Promise<void>;
   killSession(name: string): Promise<void>;
   renameSession(name: string, to: string): Promise<void>;
@@ -154,8 +155,8 @@ export class RealTmuxClient implements TmuxClient {
     }
   }
 
-  async capturePane(name: string, lines: number): Promise<string[]> {
-    const out = await this.run(['capture-pane', '-p', '-J', '-t', `=${name}:`, '-S', `-${lines}`]);
+  async capturePane(name: string, lines: number, window?: number): Promise<string[]> {
+    const out = await this.run(['capture-pane', '-p', '-J', '-t', `=${name}:${window ?? ''}`, '-S', `-${lines}`]);
     return out.split('\n');
   }
 

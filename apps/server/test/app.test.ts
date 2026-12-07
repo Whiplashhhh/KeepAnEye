@@ -187,6 +187,11 @@ describe('sessions API', () => {
     expect(list.sessions).toHaveLength(1);
     expect(list.sessions[0]).toMatchObject({ name: 'shell-1', kind: 'terminal', preview: ['$ ls', 'README.md  src'], claude: null });
 
+    // Claude Code launched by hand in the terminal: the session gets a status, still as a terminal.
+    tmux.sessions.get('shell-1')!.windows[0]!.command = 'claude';
+    const withClaude = (await app.fastify.inject({ url: '/api/sessions', cookies: { kae_sid: sid } })).json();
+    expect(withClaude.sessions[0]).toMatchObject({ kind: 'terminal', claude: { status: 'idle' } });
+
     const dup = await post('/api/sessions', { name: 'shell-1', template: 'terminal' }, { kae_sid: sid });
     expect(dup.statusCode).toBe(409);
 
